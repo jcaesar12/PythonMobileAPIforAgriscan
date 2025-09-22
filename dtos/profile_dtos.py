@@ -54,6 +54,7 @@ class YieldDTO(BaseModel):
     CropId: int
     Quantity: float
     Date: datetime
+    Change: float  # percentage change vs previous month
 
 class RecordYieldDTO(BaseModel):
     CropId: int

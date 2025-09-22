@@ -7,7 +7,8 @@ from datetime import date
 
 from services.carbontracker_service import CarbonTrackerService
 from dtos.carbontracker_dtos import (
-    DashboardMetricsDTO, PastActivityDTO, AddActivityDTO, AddActivityResponseDTO, CarbonImpactDTO
+    DashboardMetricsDTO, PastActivityDTO, AddActivityDTO, AddActivityResponseDTO, CarbonImpactDTO,
+    SyncCarbonFootprintDTO
 )
 from database import get_db  # Assuming you have a dependency to provide DB session
 
@@ -46,3 +47,9 @@ def calculate_carbon_impact(activity_id: int, db: Session = Depends(get_db)):
         return CarbonImpactDTO(activity_id=activity_id, carbon_amount=carbon_amount)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+@router.post("/sync/{farmer_id}")
+def sync_activities(farmer_id: int, data: List[SyncCarbonFootprintDTO], db: Session = Depends(get_db)):
+    service = CarbonTrackerService(db)
+    return service.sync_activities(farmer_id, data)
+

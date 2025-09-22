@@ -106,7 +106,7 @@ class FarmerRegistration(Base):
     __tablename__ = "farmerregistration"
     id = Column(Integer, primary_key=True, autoincrement=True)
     FirstName = Column(String(100))
-    Middlename = Column(String(100))
+    MiddleName = Column(String(100))
     Surname = Column(String(100))
     username = Column(String(50), unique=True, nullable=False)
     password = Column(String(255), nullable=False)

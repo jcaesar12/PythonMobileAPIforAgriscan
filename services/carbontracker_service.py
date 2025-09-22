@@ -4,7 +4,7 @@ from datetime import date
 from sqlalchemy.orm import Session
 from models import AgriculturalActivity, CarbonFootprint
 from dtos.carbontracker_dtos import (
-    DashboardMetricsDTO, PastActivityDTO, AddActivityDTO, AddActivityResponseDTO
+    DashboardMetricsDTO, PastActivityDTO, AddActivityDTO, AddActivityResponseDTO, SyncCarbonFootprintDTO
 )
 
 class CarbonTrackerService:
@@ -23,35 +23,46 @@ class CarbonTrackerService:
         if not footprints:
             return DashboardMetricsDTO(carbon_saved=0, reduction_rate=0, eco_score=0)
 
-        total_sequestration = sum(
-            f.CarbonAmount if f.EmissionType == "Sequestration" else 0
-            for f in footprints
-        )
-        total_emission = sum(
-            f.CarbonAmount if f.EmissionType == "Emission" else 0
-            for f in footprints
-        )
-        net_carbon_saved = total_sequestration - total_emission
-
-        # Month-over-month reduction rate
-        month_carbon = {}
+        # ---------------- Month-wise emissions (ignore sequestration for emissions trend) ----------------
+        month_emissions = {}
         for f in footprints:
             month_key = f.ActivityDate.strftime("%Y-%m")
-            month_carbon[month_key] = month_carbon.get(month_key, 0)
-            month_carbon[month_key] += f.CarbonAmount if f.EmissionType == "Sequestration" else -f.CarbonAmount
+            if month_key not in month_emissions:
+                month_emissions[month_key] = 0
 
-        sorted_months = sorted(month_carbon.keys())
+            if f.EmissionType == "Emission":
+                month_emissions[month_key] += f.CarbonAmount
+            elif f.EmissionType == "Sequestration":
+                # sequestration reduces the month's net emissions
+                month_emissions[month_key] -= f.CarbonAmount
+
+        sorted_months = sorted(month_emissions.keys())
+
+        carbon_saved = 0
+        reduction_rate = 0
+        eco_score = 0
+
         if len(sorted_months) >= 2:
-            last_val = month_carbon[sorted_months[-2]]
-            this_val = month_carbon[sorted_months[-1]]
-            reduction_rate = ((this_val - last_val) / abs(last_val)) * 100 if last_val != 0 else 0
-        else:
-            reduction_rate = 0
+            last_month = sorted_months[-2]
+            this_month = sorted_months[-1]
 
-        eco_score = min(max(int(net_carbon_saved), 0), 100)
+            last_val = month_emissions[last_month]
+            this_val = month_emissions[this_month]
+
+            # Carbon Saved = last month – this month
+            carbon_saved = last_val - this_val
+
+            # Reduction Rate = (saved ÷ last month) × 100
+            if last_val > 0:
+                reduction_rate = (carbon_saved / last_val) * 100
+            else:
+                reduction_rate = 0
+
+            # Eco Score = +10 points per 10% reduction, capped at 100
+            eco_score = min(int(reduction_rate), 100) if reduction_rate > 0 else 0
 
         return DashboardMetricsDTO(
-            carbon_saved=net_carbon_saved,
+            carbon_saved=round(carbon_saved, 2),
             reduction_rate=round(reduction_rate, 2),
             eco_score=eco_score
         )
@@ -128,3 +139,21 @@ class CarbonTrackerService:
         if not activity:
             raise ValueError("Selected activity does not exist.")
         return activity.AvgCarbonEmissions
+
+    def sync_activities(self, farmer_id: int, data: list[SyncCarbonFootprintDTO]):
+        new_records = []
+        for item in data:
+            new_cf = CarbonFootprint(
+                FarmerRegistrationId=farmer_id,
+                ActivityId=item.activity_id,
+                EmissionType=item.emission_type,
+                CarbonAmount=item.carbon_amount,
+                ActivityDate=item.activity_date,
+                Notes=item.notes,
+                CreatedById=farmer_id
+            )
+            self.db.add(new_cf)
+            new_records.append(new_cf)
+        self.db.commit()
+        return {"synced": len(new_records)}
+

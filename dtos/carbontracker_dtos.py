@@ -34,3 +34,18 @@ class AddActivityResponseDTO(BaseModel):
 class CarbonImpactDTO(BaseModel):
     activity_id: int
     carbon_amount: float
+
+class SyncCarbonFootprintDTO(BaseModel):
+    id: int
+    farmer_id: int
+    activity_id: int
+    emission_type: str
+    carbon_amount: float
+    activity_date: date
+    notes: Optional[str] = ""
+
+class SyncResponseDTO(BaseModel):
+    success: bool
+    synced_count: int
+    failed_ids: List[int] = []
+    message: Optional[str] = None
